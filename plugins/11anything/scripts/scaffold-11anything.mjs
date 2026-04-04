@@ -1,7 +1,11 @@
+import { spawn } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createElevenLabsUiInstallPlan } from "./elevenlabs-ui.mjs";
 
 const PACKAGE_VERSION = "^0.1.0";
+
+export { ELEVENLABS_UI_COMPONENTS } from "./elevenlabs-ui.mjs";
 
 function getDeps(pkg) {
   return {
@@ -37,6 +41,45 @@ async function exists(targetPath) {
   } catch {
     return false;
   }
+}
+
+function runCommand(command, cwd) {
+  return new Promise((resolve, reject) => {
+    const [file, ...args] = command.trim().split(/\s+/);
+    const child = spawn(file, args, {
+      cwd,
+      stdio: "inherit"
+    });
+
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+
+      reject(new Error(`Command failed: ${command}`));
+    });
+  });
+}
+
+function ensureNamedImport(source, moduleName, names) {
+  const importPattern = new RegExp(
+    `import\\s*\\{([^}]*)\\}\\s*from\\s*["']${moduleName}["'];?`
+  );
+  const match = source.match(importPattern);
+
+  if (!match) {
+    return `import { ${names.join(", ")} } from "${moduleName}";\n${source}`;
+  }
+
+  const existingNames = match[1]
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const mergedNames = [...new Set([...existingNames, ...names])];
+
+  return source.replace(match[0], `import { ${mergedNames.join(", ")} } from "${moduleName}";`);
 }
 
 async function readJson(filePath) {
@@ -402,11 +445,18 @@ export function install11anything(mainWindow: BrowserWindow) {
 
   if (await exists(preloadPath)) {
     await updateText(preloadPath, (source) => {
-      if (source.includes("window.elevenAnything")) {
-        return source;
+      let nextSource = source;
+
+      if (nextSource.includes('contextBridge.exposeInMainWorld("elevenAnything"')) {
+        return nextSource;
       }
 
-      return `${source}
+      nextSource = ensureNamedImport(nextSource, "electron", [
+        "contextBridge",
+        "ipcRenderer"
+      ]);
+
+      return `${nextSource}
 
 contextBridge.exposeInMainWorld("elevenAnything", {
   onOpen(callback) {
@@ -447,10 +497,90 @@ export async function scaffold11anything(cwd) {
   return { host, notes };
 }
 
+export async function installElevenLabsUiComponents(
+  cwd,
+  {
+    components,
+    installer = "elevenlabs",
+    dryRun = false,
+    execute = runCommand
+  }
+) {
+  const packageJsonPath = path.join(cwd, "package.json");
+  if (!(await exists(packageJsonPath))) {
+    throw new Error(
+      "Could not find package.json in the target directory for component installation."
+    );
+  }
+
+  const plan = createElevenLabsUiInstallPlan({ components, installer });
+  if (!dryRun) {
+    for (const command of plan.commands) {
+      await execute(command, cwd);
+    }
+  }
+
+  return {
+    installer: plan.installer,
+    components: plan.components.map((component) => component.slug),
+    commands: plan.commands
+  };
+}
+
+function readFlag(args, flag) {
+  const index = args.indexOf(flag);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+function withoutFlags(args) {
+  const values = new Set(["--cwd", "--installer"]);
+  const filtered = [];
+
+  for (let index = 0; index < args.length; index += 1) {
+    const value = args[index];
+    if (value === "--dry-run") {
+      continue;
+    }
+    if (values.has(value)) {
+      index += 1;
+      continue;
+    }
+    filtered.push(value);
+  }
+
+  return filtered;
+}
+
 async function main() {
-  const cwdIndex = process.argv.indexOf("--cwd");
-  const cwd =
-    cwdIndex >= 0 ? path.resolve(process.argv[cwdIndex + 1]) : process.cwd();
+  const args = process.argv.slice(2);
+  const cwd = path.resolve(readFlag(args, "--cwd") ?? process.cwd());
+  const installer = readFlag(args, "--installer") ?? "elevenlabs";
+  const dryRun = args.includes("--dry-run");
+  const command = withoutFlags(args);
+
+  if (command[0] === "components" && command[1] === "add") {
+    const components = command.slice(2);
+    const result = await installElevenLabsUiComponents(cwd, {
+      components,
+      dryRun,
+      installer
+    });
+
+    if (dryRun) {
+      console.log(
+        `Planned ${result.components.length} ElevenLabs UI install command(s) using ${result.installer}.`
+      );
+    } else {
+      console.log(
+        `Installed ${result.components.length} ElevenLabs UI component(s) using ${result.installer}.`
+      );
+    }
+
+    for (const entry of result.commands) {
+      console.log(`- ${entry}`);
+    }
+    return;
+  }
 
   const result = await scaffold11anything(cwd);
   console.log(`Scaffolded 11anything for ${result.host}.`);
@@ -465,4 +595,3 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exitCode = 1;
   });
 }
-

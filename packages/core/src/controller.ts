@@ -40,7 +40,6 @@ function initialState(): VoiceControllerState {
 
 export function createVoiceController(config: VoiceControllerConfig = {}): VoiceController {
   const registry = config.registry ?? createActionRegistry(config.actions ?? []);
-  const adapter = config.adapter;
   const matchThreshold = config.matchThreshold ?? 18;
   const listeners = new Set<VoiceControllerListener>();
   let state = initialState();
@@ -58,7 +57,7 @@ export function createVoiceController(config: VoiceControllerConfig = {}): Voice
 
   const controller: VoiceController = {
     registry,
-    adapter,
+    adapter: config.adapter,
     getState() {
       return state;
     },
@@ -147,14 +146,14 @@ export function createVoiceController(config: VoiceControllerConfig = {}): Voice
         });
       }
 
-      if (adapter?.delegateIntent) {
+      if (controller.adapter?.delegateIntent) {
         setState({ mode: "processing", error: null });
         try {
-          const result = await adapter.delegateIntent(normalizedInput, {
+          const result = await controller.adapter.delegateIntent(normalizedInput, {
             input: normalizedInput,
             source,
             controller,
-            adapter
+            adapter: controller.adapter
           });
           const delegated: VoiceExecutionResult = {
             status: "delegated",
@@ -242,7 +241,7 @@ export function createVoiceController(config: VoiceControllerConfig = {}): Voice
             input,
             source,
             controller,
-            adapter
+            adapter: controller.adapter
           },
           options.params as never
         );
@@ -305,4 +304,3 @@ export function createVoiceController(config: VoiceControllerConfig = {}): Voice
 
   return controller;
 }
-

@@ -36,18 +36,31 @@ function defaultAccelerator(): string {
 
 export function bindGlobalShortcut({
   accelerator = defaultAccelerator(),
-  app = getElectron().app,
-  globalShortcut = getElectron().globalShortcut,
+  app: providedApp,
+  globalShortcut: providedGlobalShortcut,
   open,
   when
 }: BindGlobalShortcutOptions) {
+  const electron =
+    providedApp && providedGlobalShortcut ? null : getElectron();
+  const app = providedApp ?? electron?.app;
+  const globalShortcut = providedGlobalShortcut ?? electron?.globalShortcut;
+
+  if (!app || !globalShortcut) {
+    throw new Error("Missing Electron app or globalShortcut instance.");
+  }
+
   const register = () => {
-    globalShortcut.register(accelerator, () => {
+    const registered = globalShortcut.register(accelerator, () => {
       if (when?.() === false) {
         return;
       }
       void open();
     });
+
+    if (!registered) {
+      throw new Error(`Failed to register global shortcut: ${accelerator}`);
+    }
   };
 
   if (app.isReady()) {
@@ -71,4 +84,3 @@ export function bindGlobalShortcut({
     }
   };
 }
-

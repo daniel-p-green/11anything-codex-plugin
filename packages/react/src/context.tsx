@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  createActionRegistry,
   createElevenLabsAdapter,
   createVoiceController,
   type ConnectionStatus,
@@ -120,16 +121,70 @@ export function VoiceProvider({
   children
 }: VoiceProviderProps) {
   const [textOnlyActive, setTextOnlyActive] = useState(Boolean(config.textOnly));
-  const adapter = useMemo(() => createElevenLabsAdapter(config), [config]);
+  const adapter = useMemo(
+    () => createElevenLabsAdapter(config),
+    [
+      config.agentId,
+      config.clientTools,
+      config.connectionType,
+      config.conversationToken,
+      config.delegateIntent,
+      config.localToolName,
+      config.serverLocation,
+      config.signedUrl,
+      config.textOnly,
+      config.textOnlyFallback,
+      config.userId
+    ]
+  );
   const controller = useMemo(
     () =>
       createVoiceController({
         adapter,
-        actions,
-        matchThreshold: config.matchThreshold
+        matchThreshold: config.matchThreshold,
+        registry: createActionRegistry()
       }),
-    [actions, adapter, config.matchThreshold]
+    [config.matchThreshold]
   );
+  const providedActionsRef = useRef(new Map<string, VoiceAction>());
+  const providedActionCleanupRef = useRef(new Map<string, () => void>());
+
+  useEffect(() => {
+    controller.adapter = adapter;
+  }, [adapter, controller]);
+
+  useEffect(() => {
+    const previousActions = providedActionsRef.current;
+    const cleanups = providedActionCleanupRef.current;
+    const nextActions = new Map(actions.map((action) => [action.id, action]));
+
+    for (const [actionId, cleanup] of cleanups) {
+      if (!nextActions.has(actionId)) {
+        cleanup();
+        cleanups.delete(actionId);
+      }
+    }
+
+    for (const action of actions) {
+      const previousAction = previousActions.get(action.id);
+      if (previousAction === action) {
+        continue;
+      }
+
+      cleanups.get(action.id)?.();
+      cleanups.set(action.id, controller.registerAction(action));
+    }
+
+    providedActionsRef.current = nextActions;
+
+    return () => {
+      for (const cleanup of cleanups.values()) {
+        cleanup();
+      }
+      cleanups.clear();
+      providedActionsRef.current = new Map();
+    };
+  }, [actions, controller]);
 
   useEffect(() => {
     controller.setFallbackToText(textOnlyActive);

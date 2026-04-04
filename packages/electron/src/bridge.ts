@@ -48,6 +48,7 @@ export function createWindowActionBridge({
     return true;
   };
 
+  ipcMain.removeHandler(handlerChannel);
   ipcMain.handle(handlerChannel, focus);
 
   return {
@@ -61,4 +62,3 @@ export function createWindowActionBridge({
     }
   };
 }
-

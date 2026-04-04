@@ -1,6 +1,12 @@
 # 11anything
 
-`11anything` adds a voice command palette and conversation widget to React web and Electron apps, with a Codex plugin that scaffolds the integration into host apps.
+`11anything` is a package-first way to add a cmd-K-style voice command palette and conversation widget to React web and Electron apps. It includes a Codex plugin that scaffolds the integration into supported host apps and can install the official ElevenLabs UI component catalog into those apps.
+
+## Current Fit
+
+- Best fit today: teams shipping voice controls into Next.js, Vite React, or Electron React apps.
+- Product shape: deterministic local actions first, ElevenLabs-backed conversation fallback second.
+- Not yet: a universal drop-in package for every framework or native app shell.
 
 ## Quickstart
 
@@ -22,6 +28,14 @@ Scaffold `11anything` into a host app:
 
 ```bash
 node plugins/11anything/scripts/scaffold-11anything.mjs --cwd /path/to/app
+```
+
+Plan or install official ElevenLabs UI components into a host app:
+
+```bash
+node plugins/11anything/scripts/scaffold-11anything.mjs components add voice-picker speech-input --cwd /path/to/app
+node plugins/11anything/scripts/scaffold-11anything.mjs components add all --cwd /path/to/app --dry-run
+node plugins/11anything/scripts/scaffold-11anything.mjs components add orb --cwd /path/to/app --installer shadcn
 ```
 
 Supported hosts:
@@ -55,6 +69,26 @@ The scaffold adds:
 - `.env.example` entries for ElevenLabs configuration
 - a signed URL route template for Next.js
 - preload and shortcut wiring for Electron
+
+The component installer supports the full documented ElevenLabs UI catalog:
+
+- `audio-player`
+- `bar-visualizer`
+- `conversation`
+- `conversation-bar`
+- `live-waveform`
+- `matrix`
+- `message`
+- `mic-selector`
+- `orb`
+- `response`
+- `scrub-bar`
+- `shimmering-text`
+- `speech-input`
+- `transcript-viewer`
+- `voice-button`
+- `voice-picker`
+- `waveform`
 
 ## Related Files
 

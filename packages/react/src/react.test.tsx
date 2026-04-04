@@ -84,6 +84,19 @@ function renderVoiceUi() {
   );
 }
 
+function createVoiceAction() {
+  return {
+    id: "open-settings",
+    title: "Open settings",
+    description: "Open the settings view",
+    execute: () => "done"
+  };
+}
+
+function createVoiceConfig() {
+  return { agentId: "agent_demo", textOnlyFallback: true };
+}
+
 describe("@11anything/react", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -133,6 +146,31 @@ describe("@11anything/react", () => {
 
     expect(await screen.findByText("hello there")).toBeVisible();
     expect(await screen.findByText("Agent heard: hello there")).toBeVisible();
+  });
+
+  it("preserves controller state across rerenders with fresh config and actions", async () => {
+    const { rerender } = render(
+      <VoiceProvider actions={[createVoiceAction()]} config={createVoiceConfig()}>
+        <VoicePalette />
+        <ConversationWidget />
+      </VoiceProvider>
+    );
+
+    const input = screen.getByRole("textbox", { name: "Message the agent" });
+    await userEvent.type(input, "hello there");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("Agent heard: hello there")).toBeVisible();
+
+    rerender(
+      <VoiceProvider actions={[createVoiceAction()]} config={createVoiceConfig()}>
+        <VoicePalette />
+        <ConversationWidget />
+      </VoiceProvider>
+    );
+
+    expect(screen.getByText("hello there")).toBeVisible();
+    expect(screen.getByText("Agent heard: hello there")).toBeVisible();
   });
 
   it("switches widget modes without losing the local controls", async () => {

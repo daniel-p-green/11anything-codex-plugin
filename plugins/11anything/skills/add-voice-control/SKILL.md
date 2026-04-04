@@ -1,6 +1,6 @@
 ---
 name: 11anything-add-voice-control
-description: Scaffold 11anything into a Next.js, Vite React, or Electron React app. Use when the user wants a voice command palette, a conversation widget, or ElevenLabs-powered voice actions added to an app.
+description: Scaffold 11anything into a Next.js, Vite React, or Electron React app, or install official ElevenLabs UI components. Use when the user wants a voice command palette, a conversation widget, ElevenLabs-powered voice actions, or ElevenLabs UI components added to an app.
 ---
 
 # 11anything Scaffold
@@ -9,6 +9,14 @@ Run the bundled scaffold script from this repo:
 
 ```bash
 node plugins/11anything/scripts/scaffold-11anything.mjs --cwd /absolute/path/to/app
+```
+
+Install official ElevenLabs UI components into the target app:
+
+```bash
+node plugins/11anything/scripts/scaffold-11anything.mjs components add voice-picker speech-input --cwd /absolute/path/to/app
+node plugins/11anything/scripts/scaffold-11anything.mjs components add all --cwd /absolute/path/to/app --dry-run
+node plugins/11anything/scripts/scaffold-11anything.mjs components add orb --cwd /absolute/path/to/app --installer shadcn
 ```
 
 ## Supported hosts
@@ -26,6 +34,26 @@ node plugins/11anything/scripts/scaffold-11anything.mjs --cwd /absolute/path/to/
 - Next.js signed URL route template
 - Electron shortcut and preload bridge helpers
 
+## Supported ElevenLabs UI components
+
+- `audio-player`
+- `bar-visualizer`
+- `conversation`
+- `conversation-bar`
+- `live-waveform`
+- `matrix`
+- `message`
+- `mic-selector`
+- `orb`
+- `response`
+- `scrub-bar`
+- `shimmering-text`
+- `speech-input`
+- `transcript-viewer`
+- `voice-button`
+- `voice-picker`
+- `waveform`
+
 ## Follow-up
 
 After scaffolding:
@@ -33,4 +61,3 @@ After scaffolding:
 1. Run the host app package manager install.
 2. Fill in `ELEVENLABS_AGENT_ID` for demos.
 3. Replace the sample local actions with app-specific commands.
-

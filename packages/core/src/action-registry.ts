@@ -82,7 +82,9 @@ export function createActionRegistry(actions: VoiceAction[] = []): VoiceActionRe
     register(action) {
       registry.set(action.id, action);
       return () => {
-        registry.delete(action.id);
+        if (registry.get(action.id) === action) {
+          registry.delete(action.id);
+        }
       };
     },
     unregister(actionId) {
@@ -115,4 +117,3 @@ export function createActionRegistry(actions: VoiceAction[] = []): VoiceActionRe
     }
   };
 }
-
