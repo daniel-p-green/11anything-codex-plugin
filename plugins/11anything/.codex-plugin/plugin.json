@@ -1,0 +1,28 @@
+{
+  "name": "11anything",
+  "version": "0.1.0",
+  "description": "Scaffold a voice command palette and conversation widget into React apps.",
+  "author": {
+    "name": "Daniel Green"
+  },
+  "license": "MIT",
+  "keywords": ["voice", "elevenlabs", "electron", "react", "commands"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "11anything",
+    "shortDescription": "Add voice control to a React or Electron app.",
+    "longDescription": "Scaffolds 11anything packages into Next.js, Vite React, and Electron React apps with provider wiring, local actions, and ElevenLabs session setup.",
+    "developerName": "Daniel Green",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Write"],
+    "defaultPrompt": [
+      "Install 11anything in this Next.js app.",
+      "Add the 11anything voice palette to this Electron app.",
+      "Scaffold local voice actions for this Vite app."
+    ],
+    "brandColor": "#38BDF8",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/logo.svg"
+  }
+}
+

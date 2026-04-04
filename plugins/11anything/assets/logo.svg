@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" role="img" aria-label="11anything logo">
+  <rect width="320" height="96" rx="24" fill="#082F49" />
+  <path d="M38 22H54V74H38V22ZM70 22H86V74H70V22Z" fill="#7DD3FC" />
+  <text x="112" y="60" fill="#E0F2FE" font-family="Arial, sans-serif" font-size="34" font-weight="700">
+    anything
+  </text>
+</svg>
+

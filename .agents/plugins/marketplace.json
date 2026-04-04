@@ -1,0 +1,21 @@
+{
+  "name": "11anything-local",
+  "interface": {
+    "displayName": "11anything Local"
+  },
+  "plugins": [
+    {
+      "name": "11anything",
+      "source": {
+        "source": "local",
+        "path": "./plugins/11anything"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
+

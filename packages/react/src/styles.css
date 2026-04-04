@@ -1,0 +1,199 @@
+:root {
+  --11anything-bg: #0f172a;
+  --11anything-panel: rgba(15, 23, 42, 0.96);
+  --11anything-panel-soft: rgba(30, 41, 59, 0.92);
+  --11anything-border: rgba(148, 163, 184, 0.28);
+  --11anything-text: #e2e8f0;
+  --11anything-muted: #94a3b8;
+  --11anything-accent: #7dd3fc;
+  --11anything-danger: #fca5a5;
+  --11anything-shadow: 0 24px 80px rgba(15, 23, 42, 0.45);
+}
+
+.anything-voice__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: start center;
+  padding: 4rem 1rem 1rem;
+  background: rgba(2, 6, 23, 0.52);
+  backdrop-filter: blur(12px);
+}
+
+.anything-voice__palette,
+.anything-voice__widget {
+  width: min(100%, 760px);
+  border: 1px solid var(--11anything-border);
+  border-radius: 24px;
+  background: var(--11anything-panel);
+  color: var(--11anything-text);
+  box-shadow: var(--11anything-shadow);
+}
+
+.anything-voice__widget {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  width: min(420px, calc(100vw - 3rem));
+  z-index: 999;
+  background: var(--11anything-panel-soft);
+}
+
+.anything-voice__header,
+.anything-voice__search,
+.anything-voice__composer,
+.anything-voice__voice-panel,
+.anything-voice__callout {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.anything-voice__header {
+  justify-content: space-between;
+  padding: 1.25rem 1.25rem 0;
+}
+
+.anything-voice__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.anything-voice__subtitle,
+.anything-voice__status,
+.anything-voice__message-source {
+  margin: 0.125rem 0 0;
+  color: var(--11anything-muted);
+  font-size: 0.9rem;
+}
+
+.anything-voice__search,
+.anything-voice__composer,
+.anything-voice__voice-panel,
+.anything-voice__callout {
+  padding: 1rem 1.25rem;
+}
+
+.anything-voice__input {
+  flex: 1;
+  border: 1px solid var(--11anything-border);
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.56);
+  color: inherit;
+  padding: 0.9rem 1rem;
+  font: inherit;
+}
+
+.anything-voice__button,
+.anything-voice__ghost-button,
+.anything-voice__action {
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+}
+
+.anything-voice__button,
+.anything-voice__ghost-button {
+  cursor: pointer;
+  padding: 0.8rem 1rem;
+}
+
+.anything-voice__button {
+  background: linear-gradient(135deg, var(--11anything-accent), #38bdf8);
+  color: #082f49;
+  font-weight: 600;
+}
+
+.anything-voice__button--secondary,
+.anything-voice__ghost-button {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--11anything-text);
+}
+
+.anything-voice__error {
+  padding: 0 1.25rem 1rem;
+  color: var(--11anything-danger);
+}
+
+.anything-voice__action-list,
+.anything-voice__messages {
+  list-style: none;
+  padding: 0 1rem 1rem;
+  margin: 0;
+}
+
+.anything-voice__action {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  padding: 1rem;
+  background: rgba(30, 41, 59, 0.72);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.anything-voice__action-title {
+  display: block;
+  font-weight: 600;
+}
+
+.anything-voice__action-description {
+  color: var(--11anything-muted);
+}
+
+.anything-voice__messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 180px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.anything-voice__message {
+  border-radius: 16px;
+  padding: 0.85rem 1rem;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.anything-voice__message--user {
+  align-self: flex-end;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.anything-voice__message p {
+  margin: 0.25rem 0 0;
+}
+
+.anything-voice__inline-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .anything-voice__overlay {
+    padding-top: 1rem;
+  }
+
+  .anything-voice__widget {
+    right: 1rem;
+    bottom: 1rem;
+    width: calc(100vw - 2rem);
+  }
+
+  .anything-voice__header,
+  .anything-voice__search,
+  .anything-voice__composer,
+  .anything-voice__voice-panel,
+  .anything-voice__callout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
