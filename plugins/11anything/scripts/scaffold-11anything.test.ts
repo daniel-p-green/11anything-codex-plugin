@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  doctor11anything,
   ELEVENLABS_UI_COMPONENTS,
   installElevenLabsUiComponents,
+  runCli,
   scaffold11anything
 } from "./scaffold-11anything.ts";
 
@@ -19,6 +21,21 @@ async function createProject(name, files) {
   );
 
   return cwd;
+}
+
+async function runCliForTest(argv) {
+  const stdout = [];
+  const stderr = [];
+  const exitCode = await runCli(argv, {
+    stdout: (line) => {
+      stdout.push(line);
+    },
+    stderr: (line) => {
+      stderr.push(line);
+    }
+  });
+
+  return { exitCode, stdout, stderr };
 }
 
 describe("11anything scaffolder", () => {
@@ -74,10 +91,14 @@ describe("11anything scaffolder", () => {
       await readFile(path.join(cwd, "package.json"), "utf8")
     );
     const layout = await readFile(path.join(cwd, "app/layout.tsx"), "utf8");
+    const provider = await readFile(path.join(cwd, "app/11anything/provider.tsx"), "utf8");
 
     expect(packageJson.dependencies["@11anything/react"]).toBe("^0.1.0");
     expect(layout).toContain("AppVoiceProvider");
-    expect(layout).toContain("VoiceMount");
+    expect(layout).not.toContain("VoiceMount");
+    expect(layout).toContain("<AppVoiceProvider>{children}</AppVoiceProvider>");
+    expect(provider).toContain("<VoiceMount />");
+    expect(provider.match(/<VoiceMount \/>/g)).toHaveLength(1);
     expect(
       await readFile(path.join(cwd, "app/11anything/config.ts"), "utf8")
     ).toContain('signedUrlEndpoint: "/api/elevenlabs/signed-url"');
@@ -601,5 +622,172 @@ ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
         execute: async () => {}
       })
     ).rejects.toThrow("component directory");
+  });
+});
+
+describe("11anything doctor", () => {
+  it("returns supported for a supported Next.js host with all required checks", async () => {
+    const cwd = await createProject("doctor-next-supported", {
+      "package.json": JSON.stringify(
+        {
+          name: "next-app",
+          dependencies: {
+            next: "15.0.0",
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          }
+        },
+        null,
+        2
+      ),
+      "app/layout.tsx": `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html>
+      <body>{children}</body>
+    </html>
+  );
+}
+`,
+      "components/ui/voice-button.tsx": `export const VoiceButton = () => null;
+`
+    });
+
+    const result = await doctor11anything(cwd);
+
+    expect(result.status).toBe("supported");
+    expect(result.host).toBe("next");
+    expect(result.summary).toContain("supported");
+    expect(result.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "package-json", status: "pass" }),
+        expect.objectContaining({ id: "host-detection", status: "pass" }),
+        expect.objectContaining({ id: "next-layout", status: "pass" }),
+        expect.objectContaining({ id: "component-dir", status: "pass" }),
+        expect.objectContaining({ id: "vite-root", status: "skip" }),
+        expect.objectContaining({ id: "electron-main", status: "skip" }),
+        expect.objectContaining({ id: "electron-preload", status: "skip" })
+      ])
+    );
+  });
+
+  it("returns blocked when a supported host is missing a supported component directory", async () => {
+    const cwd = await createProject("doctor-vite-missing-component-dir", {
+      "package.json": JSON.stringify(
+        {
+          name: "vite-app",
+          dependencies: {
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          },
+          devDependencies: {
+            vite: "6.0.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/main.tsx": `import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
+`
+    });
+
+    const result = await doctor11anything(cwd);
+
+    expect(result.status).toBe("blocked");
+    expect(result.host).toBe("vite-react");
+    expect(result.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "vite-root", status: "pass" }),
+        expect.objectContaining({ id: "component-dir", status: "fail" })
+      ])
+    );
+  });
+
+  it("returns unsupported for a non-supported app host", async () => {
+    const cwd = await createProject("doctor-unsupported-host", {
+      "package.json": JSON.stringify(
+        {
+          name: "plain-node-app",
+          dependencies: {
+            express: "5.1.0"
+          }
+        },
+        null,
+        2
+      )
+    });
+
+    const result = await doctor11anything(cwd);
+
+    expect(result.status).toBe("unsupported");
+    expect(result.host).toBeNull();
+    expect(result.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "package-json", status: "pass" }),
+        expect.objectContaining({ id: "host-detection", status: "fail" })
+      ])
+    );
+  });
+
+  it("prints JSON-only doctor output and returns exit code 1 for blocked hosts", async () => {
+    const cwd = await createProject("doctor-json-blocked", {
+      "package.json": JSON.stringify(
+        {
+          name: "next-app",
+          dependencies: {
+            next: "15.0.0",
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          }
+        },
+        null,
+        2
+      ),
+      "app/layout.tsx": `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html>
+      <body>{renderChildren(children)}</body>
+    </html>
+  );
+}
+`,
+      "components/ui/voice-button.tsx": `export const VoiceButton = () => null;
+`
+    });
+
+    const result = await runCliForTest(["doctor", "--cwd", cwd, "--json"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toEqual([]);
+    expect(result.stdout).toHaveLength(1);
+    expect(JSON.parse(result.stdout[0])).toMatchObject({
+      status: "blocked",
+      host: "next"
+    });
+  });
+
+  it("prints human-readable doctor output and returns exit code 2 for unsupported hosts", async () => {
+    const cwd = await createProject("doctor-human-unsupported", {
+      "package.json": JSON.stringify(
+        {
+          name: "plain-node-app",
+          dependencies: {
+            express: "5.1.0"
+          }
+        },
+        null,
+        2
+      )
+    });
+
+    const result = await runCliForTest(["doctor", "--cwd", cwd]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toEqual([]);
+    expect(result.stdout[0]).toContain("unsupported");
+    expect(result.stdout.some((line) => line.includes("host-detection"))).toBe(true);
+    expect(result.stdout.some((line) => line.startsWith("Next step:"))).toBe(true);
   });
 });

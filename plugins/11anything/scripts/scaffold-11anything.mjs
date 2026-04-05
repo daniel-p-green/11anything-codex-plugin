@@ -7,7 +7,7 @@ const wrapperPath = fileURLToPath(import.meta.url);
 function run() {
   const child = spawn(
     process.execPath,
-    ["--experimental-strip-types", cliPath, ...process.argv.slice(2)],
+    ["--no-warnings", "--experimental-strip-types", cliPath, ...process.argv.slice(2)],
     {
       stdio: "inherit"
     }

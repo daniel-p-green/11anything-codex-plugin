@@ -5,6 +5,8 @@
     "noEmit": true
   },
   "include": [
+    "plugins/11anything/scripts/host-adapters/*.ts",
+    "plugins/11anything/scripts/scaffold-diagnostics.ts",
     "plugins/11anything/scripts/elevenlabs-ui.ts",
     "plugins/11anything/scripts/elevenlabs-ui-integrations.ts",
     "plugins/11anything/scripts/scaffold-11anything.ts"

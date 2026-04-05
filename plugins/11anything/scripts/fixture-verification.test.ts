@@ -1,8 +1,9 @@
-import { cp, mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import {
+  doctor11anything,
   installElevenLabsUiComponents,
   scaffold11anything
 } from "./scaffold-11anything.ts";
@@ -127,6 +128,11 @@ describe("fixture verification", () => {
   it("scaffolds and typechecks the Next fixture", async () => {
     const cwd = await copyFixture("next-app");
 
+    expect(await doctor11anything(cwd)).toMatchObject({
+      status: "supported",
+      host: "next"
+    });
+
     await scaffold11anything(cwd);
     await installElevenLabsUiComponents(cwd, {
       components: ["speech-input", "voice-picker", "conversation-bar"],
@@ -134,10 +140,24 @@ describe("fixture verification", () => {
     });
 
     await verifyFixtureTypecheck(cwd);
+    expect(await readFile(path.join(cwd, "app/api/elevenlabs/signed-url/route.ts"), "utf8")).toContain(
+      "get-signed-url"
+    );
+    expect(await readFile(path.join(cwd, "app/11anything/provider.tsx"), "utf8")).toContain(
+      "AppVoiceProvider"
+    );
+    expect(await readFile(path.join(cwd, "app/11anything/mount.tsx"), "utf8")).toContain(
+      "VoiceMount"
+    );
   });
 
   it("scaffolds and typechecks the Vite fixture", async () => {
     const cwd = await copyFixture("vite-app");
+
+    expect(await doctor11anything(cwd)).toMatchObject({
+      status: "supported",
+      host: "vite-react"
+    });
 
     await scaffold11anything(cwd);
     await installElevenLabsUiComponents(cwd, {
@@ -146,10 +166,21 @@ describe("fixture verification", () => {
     });
 
     await verifyFixtureTypecheck(cwd);
+    expect(await readFile(path.join(cwd, "src/main.tsx"), "utf8")).toContain(
+      'import { VoiceAppRoot } from "./11anything/root";'
+    );
+    expect(await readFile(path.join(cwd, "src/11anything/root.tsx"), "utf8")).toContain(
+      "VoiceAppRoot"
+    );
   });
 
   it("scaffolds and typechecks the Electron fixture", async () => {
     const cwd = await copyFixture("electron-app");
+
+    expect(await doctor11anything(cwd)).toMatchObject({
+      status: "supported",
+      host: "electron-react"
+    });
 
     await scaffold11anything(cwd);
     await installElevenLabsUiComponents(cwd, {
@@ -158,5 +189,14 @@ describe("fixture verification", () => {
     });
 
     await verifyFixtureTypecheck(cwd);
+    expect(await readFile(path.join(cwd, "electron/11anything.ts"), "utf8")).toContain(
+      "install11anything"
+    );
+    expect(await readFile(path.join(cwd, "electron/preload.ts"), "utf8")).toContain(
+      'contextBridge.exposeInMainWorld("elevenAnything"'
+    );
+    expect(await readFile(path.join(cwd, "electron/main.ts"), "utf8")).toContain(
+      "install11anything(mainWindow)"
+    );
   });
 });

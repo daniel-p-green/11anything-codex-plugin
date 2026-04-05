@@ -1,35 +1,51 @@
 import { spawn } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   createElevenLabsUiInstallPlan,
   ELEVENLABS_UI_COMPONENTS,
   type ElevenLabsUiInstaller
 } from "./elevenlabs-ui.ts";
+import { getHostAdapter } from "./host-adapters/index.ts";
+import { exists } from "./host-adapters/shared.ts";
 import {
   planElevenLabsUiIntegrations,
-  type SupportedHost
 } from "./elevenlabs-ui-integrations.ts";
+import {
+  detectHost,
+  diagnoseComponentIntegration,
+  doctor11anything,
+  doctorExitCode,
+  formatDoctorResult,
+  type DoctorResult,
+  type SupportedHost,
+  type PackageJsonShape
+} from "./scaffold-diagnostics.ts";
 
 const PACKAGE_VERSION = "^0.1.0";
-
-interface PackageJsonShape {
-  name?: string;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-}
 
 type RewriteOutcome =
   | { kind: "updated"; value: string }
   | { kind: "already-present" }
   | { kind: "insertion-point-missing"; reason: string };
 
+type MutationOutcome = "applied" | "already-present";
+
+export interface MutationResult {
+  id: string;
+  outcome: MutationOutcome;
+  summary: string;
+}
+
 export interface ScaffoldResult {
+  status: "supported";
   host: SupportedHost;
+  mutations: MutationResult[];
   notes: string[];
 }
 
 export interface InstallResult {
+  status: "supported" | "unsupported";
   installer: ElevenLabsUiInstaller;
   host: SupportedHost | null;
   components: string[];
@@ -39,50 +55,7 @@ export interface InstallResult {
 }
 
 export { ELEVENLABS_UI_COMPONENTS };
-
-function getDeps(pkg: PackageJsonShape): Record<string, string> {
-  return {
-    ...(pkg.dependencies ?? {}),
-    ...(pkg.devDependencies ?? {})
-  };
-}
-
-export function detectHost(pkg: PackageJsonShape): SupportedHost {
-  const deps = getDeps(pkg);
-
-  if (deps.next) {
-    return "next";
-  }
-
-  if (deps.electron && deps.react) {
-    return "electron-react";
-  }
-
-  if ((deps.vite || pkg.devDependencies?.vite) && deps.react) {
-    return "vite-react";
-  }
-
-  throw new Error(
-    "Unsupported host app. Expected Next.js, Vite React, or Electron React."
-  );
-}
-
-function detectHostIfSupported(pkg: PackageJsonShape): SupportedHost | null {
-  try {
-    return detectHost(pkg);
-  } catch {
-    return null;
-  }
-}
-
-async function exists(targetPath: string): Promise<boolean> {
-  try {
-    await stat(targetPath);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { doctor11anything } from "./scaffold-diagnostics.ts";
 
 function runCommand(command: string, cwd: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -175,6 +148,19 @@ async function updateText(
   return "applied";
 }
 
+function mutationSummary(
+  id: string,
+  outcome: "applied" | "already-present",
+  appliedSummary: string,
+  alreadyPresentSummary: string
+): MutationResult {
+  return {
+    id,
+    outcome,
+    summary: outcome === "already-present" ? alreadyPresentSummary : appliedSummary
+  };
+}
+
 function addDependency(
   pkg: PackageJsonShape,
   field: "dependencies" | "devDependencies",
@@ -206,480 +192,43 @@ function appendEnvBlock(current: string): string {
   return `${lines.join("\n")}\n`;
 }
 
-function nextFiles(): {
-  actions: string;
-  config: string;
-  mount: string;
-  provider: string;
-  route: string;
-  layoutImports: string;
-} {
-  const relativeBase = "./11anything";
-  return {
-    actions: `import type { VoiceAction } from "@11anything/react";
-
-export const voiceActions: VoiceAction[] = [
-  {
-    id: "open-settings",
-    title: "Open settings",
-    description: "Demo local action for your app settings.",
-    keywords: ["preferences", "configuration"],
-    execute: () => {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("11anything:open-settings"));
-      }
-      return "Opened settings";
-    }
-  },
-  {
-    id: "new-note",
-    title: "Create note",
-    description: "Demo local action for creating content.",
-    keywords: ["note", "draft"],
-    execute: () => "Created note"
-  }
-];
-`,
-    config: `import type { VoiceProviderConfig } from "@11anything/react";
-
-export const voiceConfig: VoiceProviderConfig = {
-  signedUrlEndpoint: "/api/elevenlabs/signed-url",
-  textOnlyFallback: true,
-  serverLocation: "us"
-};
-`,
-    mount: `"use client";
-
-import "@11anything/react/styles.css";
-import { ConversationWidget, VoicePalette } from "@11anything/react";
-
-export function VoiceMount() {
-  return (
-    <>
-      <VoicePalette />
-      <ConversationWidget title="11anything" />
-    </>
-  );
-}
-`,
-    provider: `"use client";
-
-import type { ReactNode } from "react";
-import { VoiceProvider } from "@11anything/react";
-import { voiceActions } from "./actions";
-import { voiceConfig } from "./config";
-
-export function AppVoiceProvider({ children }: { children: ReactNode }) {
-  return (
-    <VoiceProvider actions={voiceActions} config={voiceConfig}>
-      {children}
-    </VoiceProvider>
-  );
-}
-`,
-    route: `import { NextResponse } from "next/server";
-
-export async function GET() {
-  const agentId = process.env.ELEVENLABS_AGENT_ID;
-  const apiKey = process.env.ELEVENLABS_API_KEY;
-
-  if (!agentId || !apiKey) {
-    return NextResponse.json(
-      { error: "Missing ELEVENLABS_AGENT_ID or ELEVENLABS_API_KEY." },
-      { status: 500 }
-    );
-  }
-
-  const response = await fetch(
-    \`https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=\${agentId}\`,
-    {
-      headers: {
-        "xi-api-key": apiKey
-      }
-    }
-  );
-
-  if (!response.ok) {
-    return NextResponse.json(
-      { error: "Failed to fetch ElevenLabs signed URL." },
-      { status: 500 }
-    );
-  }
-
-  const payload = await response.json();
-  return NextResponse.json(payload);
-}
-`,
-    layoutImports: `import { AppVoiceProvider } from "${relativeBase}/provider";
-import { VoiceMount } from "${relativeBase}/mount";
-`
-  };
-}
-
-function reactRootFiles(prefix = "./11anything"): {
-  actions: string;
-  config: string;
-  mount: string;
-  root: string;
-} {
-  return {
-    actions: `import type { VoiceAction } from "@11anything/react";
-
-export const voiceActions: VoiceAction[] = [
-  {
-    id: "open-settings",
-    title: "Open settings",
-    description: "Demo local action that opens settings.",
-    keywords: ["preferences"],
-    execute: () => "Opened settings"
-  },
-  {
-    id: "start-recording",
-    title: "Start recording",
-    description: "Demo action for recorder workflows.",
-    keywords: ["record", "capture"],
-    execute: () => "Recording started"
-  }
-];
-`,
-    config: `import type { VoiceProviderConfig } from "@11anything/react";
-
-export const voiceConfig: VoiceProviderConfig = {
-  agentId:
-    (typeof import.meta !== "undefined" &&
-      import.meta.env?.VITE_ELEVENLABS_AGENT_ID) ||
-    "agent_demo",
-  textOnlyFallback: true,
-  serverLocation: "us"
-};
-`,
-    mount: `"use client";
-
-import { useEffect } from "react";
-import "@11anything/react/styles.css";
-import {
-  ConversationWidget,
-  VoicePalette,
-  useVoiceController
-} from "@11anything/react";
-
-declare global {
-  interface Window {
-    elevenAnything?: {
-      onOpen?: (callback: () => void) => (() => void) | void;
-      focus?: () => Promise<boolean>;
-    };
-  }
-}
-
-export function VoiceMount() {
-  const { controller } = useVoiceController();
-
-  useEffect(() => {
-    return window.elevenAnything?.onOpen?.(() => controller.openPalette());
-  }, [controller]);
-
-  return (
-    <>
-      <VoicePalette />
-      <ConversationWidget title="11anything" />
-    </>
-  );
-}
-`,
-    root: `import type { ReactNode } from "react";
-import { VoiceProvider } from "@11anything/react";
-import { voiceActions } from "./actions";
-import { voiceConfig } from "./config";
-import { VoiceMount } from "./mount";
-
-export function VoiceAppRoot({ children }: { children: ReactNode }) {
-  return (
-    <VoiceProvider actions={voiceActions} config={voiceConfig}>
-      <VoiceMount />
-      {children}
-    </VoiceProvider>
-  );
-}
-`
-  };
-}
-
-async function scaffoldNext(
-  cwd: string,
-  pkg: PackageJsonShape,
-  notes: string[]
-): Promise<void> {
-  addDependency(pkg, "dependencies", "@11anything/core");
-  addDependency(pkg, "dependencies", "@11anything/react");
-
-  const appRoot = (await exists(path.join(cwd, "src/app"))) ? "src" : "";
-  const layoutPath = path.join(cwd, appRoot, "app/layout.tsx");
-  if (!(await exists(layoutPath))) {
-    throw new Error("Could not find app/layout.tsx for the Next.js host.");
-  }
-
-  const voiceRoot = path.join(cwd, appRoot, "app/11anything");
-  const files = nextFiles();
-
-  await ensureFile(path.join(voiceRoot, "actions.ts"), files.actions);
-  await ensureFile(path.join(voiceRoot, "config.ts"), files.config);
-  await ensureFile(path.join(voiceRoot, "mount.tsx"), files.mount);
-  await ensureFile(path.join(voiceRoot, "provider.tsx"), files.provider);
-  await ensureFile(
-    path.join(cwd, appRoot, "app/api/elevenlabs/signed-url/route.ts"),
-    files.route
-  );
-
-  const layoutResult = await updateText(layoutPath, (source) => {
-    if (
-      source.includes('import { AppVoiceProvider } from "./11anything/provider";') &&
-      source.includes("<AppVoiceProvider><VoiceMount />{children}</AppVoiceProvider>")
-    ) {
-      return { kind: "already-present" };
-    }
-
-    if (!source.includes("{children}")) {
-      return {
-        kind: "insertion-point-missing",
-        reason: "expected a literal {children} placeholder in app/layout.tsx"
-      };
-    }
-
-    let nextSource = source;
-
-    if (!nextSource.includes("AppVoiceProvider")) {
-      nextSource = `${files.layoutImports}${nextSource}`;
-    }
-
-    nextSource = nextSource.replace(
-      "{children}",
-      "<AppVoiceProvider><VoiceMount />{children}</AppVoiceProvider>"
-    );
-
-    if (!nextSource.includes("<AppVoiceProvider><VoiceMount />{children}</AppVoiceProvider>")) {
-      return {
-        kind: "insertion-point-missing",
-        reason: "failed to wrap children with AppVoiceProvider in app/layout.tsx"
-      };
-    }
-
-    return { kind: "updated", value: nextSource };
-  });
-
-  notes.push(
-    layoutResult === "already-present"
-      ? "Next.js provider wiring already present in app/layout.tsx."
-      : "Next.js provider wiring added to app/layout.tsx."
-  );
-}
-
-async function scaffoldVite(
-  cwd: string,
-  pkg: PackageJsonShape,
-  notes: string[]
-): Promise<void> {
-  addDependency(pkg, "dependencies", "@11anything/core");
-  addDependency(pkg, "dependencies", "@11anything/react");
-
-  const files = reactRootFiles("./11anything");
-  const voiceRoot = path.join(cwd, "src/11anything");
-  const mainPath = path.join(cwd, "src/main.tsx");
-
-  if (!(await exists(mainPath))) {
-    throw new Error("Could not find src/main.tsx for the Vite host.");
-  }
-
-  await ensureFile(path.join(voiceRoot, "actions.ts"), files.actions);
-  await ensureFile(path.join(voiceRoot, "config.ts"), files.config);
-  await ensureFile(path.join(voiceRoot, "mount.tsx"), files.mount);
-  await ensureFile(path.join(voiceRoot, "root.tsx"), files.root);
-
-  const mainResult = await updateText(mainPath, (source) => {
-    if (
-      source.includes('import { VoiceAppRoot } from "./11anything/root";') &&
-      source.includes("<VoiceAppRoot><App /></VoiceAppRoot>")
-    ) {
-      return { kind: "already-present" };
-    }
-
-    if (!source.includes("<App />")) {
-      return {
-        kind: "insertion-point-missing",
-        reason: 'expected the Vite root to render a literal "<App />" mount'
-      };
-    }
-
-    let nextSource = source;
-    if (!nextSource.includes('import { VoiceAppRoot } from "./11anything/root";')) {
-      nextSource = `import { VoiceAppRoot } from "./11anything/root";\n${nextSource}`;
-    }
-
-    nextSource = nextSource.replace("<App />", "<VoiceAppRoot><App /></VoiceAppRoot>");
-
-    if (!nextSource.includes("<VoiceAppRoot><App /></VoiceAppRoot>")) {
-      return {
-        kind: "insertion-point-missing",
-        reason: "failed to wrap the App mount with VoiceAppRoot in src/main.tsx"
-      };
-    }
-
-    return { kind: "updated", value: nextSource };
-  });
-
-  notes.push(
-    mainResult === "already-present"
-      ? "Vite React root already wrapped with VoiceAppRoot."
-      : "Vite React root wrapped with VoiceAppRoot."
-  );
-}
-
-async function scaffoldElectron(
-  cwd: string,
-  pkg: PackageJsonShape,
-  notes: string[]
-): Promise<void> {
-  addDependency(pkg, "dependencies", "@11anything/core");
-  addDependency(pkg, "dependencies", "@11anything/react");
-  addDependency(pkg, "dependencies", "@11anything/electron");
-
-  await scaffoldVite(cwd, pkg, notes);
-
-  const mainPath = path.join(cwd, "electron/main.ts");
-  const preloadPath = path.join(cwd, "electron/preload.ts");
-
-  if (!(await exists(mainPath))) {
-    throw new Error("Could not find electron/main.ts for the Electron host.");
-  }
-
-  if (!(await exists(preloadPath))) {
-    throw new Error("Could not find electron/preload.ts for the Electron host.");
-  }
-
-  await ensureFile(
-    path.join(cwd, "electron/11anything.ts"),
-    `import type { BrowserWindow } from "electron";
-import {
-  bindGlobalShortcut,
-  createWindowActionBridge
-} from "@11anything/electron";
-
-export function install11anything(mainWindow: BrowserWindow) {
-  const bridge = createWindowActionBridge({ browserWindow: mainWindow });
-  const shortcut = bindGlobalShortcut({
-    open: () => {
-      bridge.focus();
-    }
-  });
-
-  return { bridge, shortcut };
-}
-`
-  );
-
-  const mainResult = await updateText(mainPath, (source) => {
-    if (
-      source.includes('import { install11anything } from "./11anything";') &&
-      source.includes("install11anything(mainWindow)")
-    ) {
-      return { kind: "already-present" };
-    }
-
-    if (!/mainWindow\s*=\s*new BrowserWindow\([\s\S]*?\);\n/.test(source)) {
-      return {
-        kind: "insertion-point-missing",
-        reason: "expected a mainWindow = new BrowserWindow(...) assignment in electron/main.ts"
-      };
-    }
-
-    let nextSource = source;
-    if (!nextSource.includes('import { install11anything } from "./11anything";')) {
-      nextSource = `import { install11anything } from "./11anything";\n${nextSource}`;
-    }
-
-    if (!nextSource.includes("install11anything(mainWindow)")) {
-      nextSource = nextSource.replace(
-        /mainWindow\s*=\s*new BrowserWindow\([\s\S]*?\);\n/,
-        (match) => `${match}install11anything(mainWindow);\n`
-      );
-    }
-
-    if (!nextSource.includes("install11anything(mainWindow)")) {
-      return {
-        kind: "insertion-point-missing",
-        reason: "failed to add install11anything(mainWindow) after BrowserWindow creation"
-      };
-    }
-
-    return { kind: "updated", value: nextSource };
-  });
-
-  const preloadResult = await updateText(preloadPath, (source) => {
-    if (source.includes('contextBridge.exposeInMainWorld("elevenAnything"')) {
-      return { kind: "already-present" };
-    }
-
-    let nextSource = ensureNamedImport(source, "electron", [
-      "contextBridge",
-      "ipcRenderer"
-    ]);
-
-    nextSource = `${nextSource}
-
-contextBridge.exposeInMainWorld("elevenAnything", {
-  onOpen(callback: () => void) {
-    const listener = () => callback();
-    ipcRenderer.on("11anything:open", listener);
-    return () => ipcRenderer.removeListener("11anything:open", listener);
-  },
-  focus() {
-    return ipcRenderer.invoke("11anything:open:focus");
-  }
-});
-`;
-
-    if (!nextSource.includes('contextBridge.exposeInMainWorld("elevenAnything"')) {
-      return {
-        kind: "insertion-point-missing",
-        reason: "failed to append the elevenAnything preload bridge"
-      };
-    }
-
-    return { kind: "updated", value: nextSource };
-  });
-
-  notes.push(
-    mainResult === "already-present"
-      ? "Electron shortcut wiring already present in electron/main.ts."
-      : "Electron shortcut wiring added to electron/main.ts."
-  );
-  notes.push(
-    preloadResult === "already-present"
-      ? "Electron preload bridge already present in electron/preload.ts."
-      : "Electron preload bridge added to electron/preload.ts."
-  );
-}
-
 export async function scaffold11anything(cwd: string): Promise<ScaffoldResult> {
+  const diagnosis = await doctor11anything(cwd, {
+    includeComponentDirectory: false
+  });
+  if (diagnosis.status !== "supported" || !diagnosis.host) {
+    const firstFailure =
+      diagnosis.checks.find((check) => check.status === "fail")?.summary ?? diagnosis.summary;
+    throw new Error(firstFailure);
+  }
+
   const packageJsonPath = path.join(cwd, "package.json");
   const pkg = await readJson<PackageJsonShape>(packageJsonPath);
-  const host = detectHost(pkg);
+  const host = diagnosis.host;
   const notes: string[] = [];
+  const mutations: MutationResult[] = [];
+  const adapter = getHostAdapter(host);
 
-  if (host === "next") {
-    await scaffoldNext(cwd, pkg, notes);
-  } else if (host === "vite-react") {
-    await scaffoldVite(cwd, pkg, notes);
-  } else {
-    await scaffoldElectron(cwd, pkg, notes);
-  }
+  await adapter.scaffold({
+    cwd,
+    pkg,
+    notes,
+    mutations,
+    helpers: {
+      addDependency,
+      ensureFile,
+      exists,
+      mutationSummary,
+      updateText
+    }
+  });
 
   const envPath = path.join(cwd, ".env.example");
   const envContents = (await exists(envPath)) ? await readFile(envPath, "utf8") : "";
   await ensureFile(envPath, appendEnvBlock(envContents));
 
   await writeJson(packageJsonPath, pkg);
-  return { host, notes };
+  return { status: "supported", host, mutations, notes };
 }
 
 export async function installElevenLabsUiComponents(
@@ -703,8 +252,6 @@ export async function installElevenLabsUiComponents(
     );
   }
 
-  const pkg = await readJson<PackageJsonShape>(packageJsonPath);
-  const host = detectHostIfSupported(pkg);
   const plan = createElevenLabsUiInstallPlan({ components, installer });
   if (!dryRun) {
     for (const command of plan.commands) {
@@ -714,7 +261,18 @@ export async function installElevenLabsUiComponents(
 
   let integrationFiles: string[] = [];
   let notes: string[] = [];
-  if (host) {
+  const integrationDiagnosis = await diagnoseComponentIntegration(cwd);
+  if (integrationDiagnosis.status === "blocked") {
+    const expected = integrationDiagnosis.componentDirectoryCandidates
+      .map((candidate) => path.relative(cwd, candidate))
+      .join(", ");
+    throw new Error(
+      `Could not detect a supported ElevenLabs UI component directory. Expected one of: ${expected}.`
+    );
+  }
+
+  if (integrationDiagnosis.status === "supported" && integrationDiagnosis.host) {
+    const host = integrationDiagnosis.host;
     const integrationPlan = await planElevenLabsUiIntegrations(cwd, {
       host,
       components: plan.components
@@ -728,11 +286,16 @@ export async function installElevenLabsUiComponents(
         await ensureFile(file.absolutePath, file.content);
       }
     }
+  } else {
+    notes = [
+      "No supported host detected for local ElevenLabs UI starter scaffolding; installed component commands only."
+    ];
   }
 
   return {
+    status: integrationDiagnosis.status === "supported" ? "supported" : "unsupported",
     installer: plan.installer,
-    host,
+    host: integrationDiagnosis.host,
     components: plan.components.map((component) => component.slug),
     commands: plan.commands,
     integrationFiles,
@@ -757,6 +320,9 @@ function withoutFlags(args: readonly string[]): string[] {
     if (value === "--dry-run") {
       continue;
     }
+    if (value === "--json") {
+      continue;
+    }
     if (values.has(value)) {
       index += 1;
       continue;
@@ -767,11 +333,32 @@ function withoutFlags(args: readonly string[]): string[] {
   return filtered;
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<void> {
+export async function runCli(
+  argv = process.argv.slice(2),
+  {
+    stdout = (line: string) => console.log(line)
+  }: {
+    stdout?: (line: string) => void;
+  } = {}
+): Promise<number> {
   const cwd = path.resolve(readFlag(argv, "--cwd") ?? process.cwd());
   const installer = (readFlag(argv, "--installer") ?? "elevenlabs") as ElevenLabsUiInstaller;
   const dryRun = argv.includes("--dry-run");
+  const json = argv.includes("--json");
   const command = withoutFlags(argv);
+
+  if (command[0] === "doctor") {
+    const result: DoctorResult = await doctor11anything(cwd);
+    if (json) {
+      stdout(JSON.stringify(result));
+    } else {
+      for (const line of formatDoctorResult(result)) {
+        stdout(line);
+      }
+    }
+
+    return doctorExitCode(result);
+  }
 
   if (command[0] === "components" && command[1] === "add") {
     const result = await installElevenLabsUiComponents(cwd, {
@@ -781,31 +368,39 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     });
 
     if (dryRun) {
-      console.log(
+      stdout(
         `Planned ${result.components.length} ElevenLabs UI install command(s) using ${result.installer}.`
       );
     } else {
-      console.log(
+      stdout(
         `Installed ${result.components.length} ElevenLabs UI component(s) using ${result.installer}.`
       );
     }
 
     for (const entry of result.commands) {
-      console.log(`- ${entry}`);
+      stdout(`- ${entry}`);
     }
     for (const file of result.integrationFiles) {
-      console.log(`- scaffold ${file}`);
+      stdout(`- scaffold ${file}`);
     }
     for (const note of result.notes) {
-      console.log(`- note: ${note}`);
+      stdout(`- note: ${note}`);
     }
-    return;
+    return 0;
   }
 
   const result = await scaffold11anything(cwd);
-  console.log(`Scaffolded 11anything for ${result.host}.`);
+  stdout(`Scaffolded 11anything for ${result.host}.`);
   for (const note of result.notes) {
-    console.log(`- ${note}`);
+    stdout(`- ${note}`);
+  }
+  return 0;
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+  const exitCode = await runCli(argv);
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
   }
 }
 

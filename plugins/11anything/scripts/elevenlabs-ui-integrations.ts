@@ -1,8 +1,10 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import type { ElevenLabsUiComponent } from "./elevenlabs-ui.ts";
-
-export type SupportedHost = "next" | "vite-react" | "electron-react";
+import {
+  findSupportedComponentDirectory,
+  type SupportedHost
+} from "./scaffold-diagnostics.ts";
 
 export interface IntegrationPlanFile {
   absolutePath: string;
@@ -328,7 +330,7 @@ export function VoiceButtonStarter() {
     <VoiceButton
       label="Press to speak"
       onPress={() =>
-        setState((current) =>
+        setState((current: VoiceButtonState) =>
           current === "idle" ? "recording" : current === "recording" ? "processing" : "idle"
         )
       }
@@ -519,18 +521,10 @@ export async function planElevenLabsUiIntegrations(
     host === "next"
       ? path.join(cwd, appRoot, "11anything/elevenlabs-ui")
       : path.join(cwd, "src/11anything/elevenlabs-ui");
-  const componentDirectoryCandidates =
-    host === "next"
-      ? [path.join(cwd, "components/ui"), path.join(cwd, "src/components/ui")]
-      : [path.join(cwd, "src/components/ui"), path.join(cwd, "components/ui")];
-
-  const componentDirectory = (
-    await Promise.all(
-      componentDirectoryCandidates.map(async (candidate) =>
-        (await exists(candidate)) ? candidate : null
-      )
-    )
-  ).find((candidate): candidate is string => Boolean(candidate));
+  const {
+    directory: componentDirectory,
+    candidates: componentDirectoryCandidates
+  } = await findSupportedComponentDirectory(cwd, host);
 
   if (!componentDirectory) {
     throw new Error(
