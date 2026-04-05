@@ -5,7 +5,7 @@ import {
   ELEVENLABS_UI_COMPONENTS,
   installElevenLabsUiComponents,
   scaffold11anything
-} from "./scaffold-11anything.mjs";
+} from "./scaffold-11anything.ts";
 
 async function createProject(name, files) {
   const cwd = await mkdtemp(path.join(os.tmpdir(), `11anything-${name}-`));
@@ -78,6 +78,9 @@ describe("11anything scaffolder", () => {
     expect(packageJson.dependencies["@11anything/react"]).toBe("^0.1.0");
     expect(layout).toContain("AppVoiceProvider");
     expect(layout).toContain("VoiceMount");
+    expect(
+      await readFile(path.join(cwd, "app/11anything/config.ts"), "utf8")
+    ).toContain('signedUrlEndpoint: "/api/elevenlabs/signed-url"');
     expect(
       await readFile(path.join(cwd, "app/api/elevenlabs/signed-url/route.ts"), "utf8")
     ).toContain("get-signed-url");
@@ -210,6 +213,127 @@ function createWindow() {
     expect(preload).toContain('contextBridge.exposeInMainWorld("elevenAnything"');
   });
 
+  it("is idempotent when scaffolding the same Vite app twice", async () => {
+    const cwd = await createProject("vite-idempotent", {
+      "package.json": JSON.stringify(
+        {
+          name: "vite-app",
+          dependencies: {
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          },
+          devDependencies: {
+            vite: "6.0.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/main.tsx": `import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
+`
+    });
+
+    await scaffold11anything(cwd);
+    const second = await scaffold11anything(cwd);
+    const main = await readFile(path.join(cwd, "src/main.tsx"), "utf8");
+
+    expect(second.notes).toContain("Vite React root already wrapped with VoiceAppRoot.");
+    expect(main.match(/<VoiceAppRoot><App \/><\/VoiceAppRoot>/g)).toHaveLength(1);
+  });
+
+  it("fails fast when Next.js layout has no safe insertion point", async () => {
+    const cwd = await createProject("next-unsupported-layout", {
+      "package.json": JSON.stringify(
+        {
+          name: "next-app",
+          dependencies: {
+            next: "15.0.0",
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          }
+        },
+        null,
+        2
+      ),
+      "app/layout.tsx": `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html>
+      <body>{renderChildren(children)}</body>
+    </html>
+  );
+}
+`
+    });
+
+    await expect(scaffold11anything(cwd)).rejects.toThrow("safe insertion point");
+  });
+
+  it("fails fast when Vite main.tsx has no supported App mount shape", async () => {
+    const cwd = await createProject("vite-unsupported-root", {
+      "package.json": JSON.stringify(
+        {
+          name: "vite-app",
+          dependencies: {
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          },
+          devDependencies: {
+            vite: "6.0.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/main.tsx": `import ReactDOM from "react-dom/client";
+import { App } from "./App";
+
+const root = ReactDOM.createRoot(document.getElementById("root")!);
+root.render(<App></App>);
+`
+    });
+
+    await expect(scaffold11anything(cwd)).rejects.toThrow("safe insertion point");
+  });
+
+  it("fails fast when Electron preload bridge file is missing", async () => {
+    const cwd = await createProject("electron-missing-preload", {
+      "package.json": JSON.stringify(
+        {
+          name: "electron-app",
+          dependencies: {
+            electron: "35.0.0",
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          },
+          devDependencies: {
+            vite: "6.0.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/main.tsx": `import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
+`,
+      "electron/main.ts": `import { BrowserWindow } from "electron";
+
+let mainWindow: BrowserWindow;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({});
+}
+`
+    });
+
+    await expect(scaffold11anything(cwd)).rejects.toThrow("electron/preload.ts");
+  });
+
   it("expands all ElevenLabs UI components in dry-run mode", async () => {
     const cwd = await createProject("components-all", {
       "package.json": JSON.stringify({ name: "host-app" }, null, 2)
@@ -258,5 +382,224 @@ function createWindow() {
         dryRun: true
       })
     ).rejects.toThrow('Unknown ElevenLabs UI component "unknown-component".');
+  });
+
+  it("scaffolds Next.js starter files and backend routes for server-backed components", async () => {
+    const cwd = await createProject("components-next-integration", {
+      "package.json": JSON.stringify(
+        {
+          name: "next-app",
+          dependencies: {
+            next: "15.0.0",
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          }
+        },
+        null,
+        2
+      ),
+      "app/layout.tsx": `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html>
+      <body>{children}</body>
+    </html>
+  );
+}
+`,
+      "src/components/ui/speech-input.tsx": `export const SpeechInput = () => null;
+export const SpeechInputCancelButton = () => null;
+export const SpeechInputPreview = () => null;
+export const SpeechInputRecordButton = () => null;
+`,
+      "src/components/ui/voice-picker.tsx": `export const VoicePicker = () => null;
+`,
+      "src/components/ui/conversation-bar.tsx": `export const ConversationBar = () => null;
+`
+    });
+    const executed = [];
+
+    const result = await installElevenLabsUiComponents(cwd, {
+      components: ["speech-input", "voice-picker", "conversation-bar"],
+      execute: async (command) => {
+        executed.push(command);
+      }
+    });
+
+    expect(result.host).toBe("next");
+    expect(executed).toHaveLength(3);
+    expect(result.integrationFiles).toEqual(
+      expect.arrayContaining([
+        "11anything/elevenlabs-ui/speech-input-starter.tsx",
+        "11anything/elevenlabs-ui/voice-picker-starter.tsx",
+        "11anything/elevenlabs-ui/conversation-bar-starter.tsx",
+        "11anything/elevenlabs-ui/client.ts",
+        "11anything/elevenlabs-ui/README.md",
+        "app/api/elevenlabs/scribe-token/route.ts",
+        "app/api/elevenlabs/voices/route.ts"
+      ])
+    );
+
+    expect(
+      await readFile(
+        path.join(cwd, "11anything/elevenlabs-ui/speech-input-starter.tsx"),
+        "utf8"
+      )
+    ).toContain('../../src/components/ui/speech-input');
+    expect(
+      await readFile(
+        path.join(cwd, "11anything/elevenlabs-ui/speech-input-starter.tsx"),
+        "utf8"
+      )
+    ).toContain("getScribeToken");
+    expect(
+      await readFile(path.join(cwd, "app/api/elevenlabs/scribe-token/route.ts"), "utf8")
+    ).toContain("get-realtime-token");
+    expect(
+      await readFile(path.join(cwd, "app/api/elevenlabs/voices/route.ts"), "utf8")
+    ).toContain("/v1/voices");
+  });
+
+  it("scaffolds Vite starter files and client helpers for follow-up backend wiring", async () => {
+    const cwd = await createProject("components-vite-integration", {
+      "package.json": JSON.stringify(
+        {
+          name: "vite-app",
+          dependencies: {
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          },
+          devDependencies: {
+            vite: "6.0.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/main.tsx": `import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
+`,
+      "components/ui/speech-input.tsx": `export const SpeechInput = () => null;
+export const SpeechInputCancelButton = () => null;
+export const SpeechInputPreview = () => null;
+export const SpeechInputRecordButton = () => null;
+`,
+      "components/ui/voice-button.tsx": `export const VoiceButton = () => null;
+export type VoiceButtonState = "idle" | "recording" | "processing";
+`,
+      "components/ui/waveform.tsx": `export const StaticWaveform = () => null;
+`
+    });
+
+    const result = await installElevenLabsUiComponents(cwd, {
+      components: ["speech-input", "voice-button", "waveform"],
+      execute: async () => {}
+    });
+
+    expect(result.host).toBe("vite-react");
+    expect(result.integrationFiles).toEqual(
+      expect.arrayContaining([
+        "src/11anything/elevenlabs-ui/speech-input-starter.tsx",
+        "src/11anything/elevenlabs-ui/voice-button-starter.tsx",
+        "src/11anything/elevenlabs-ui/waveform-starter.tsx",
+        "src/11anything/elevenlabs-ui/client.ts",
+        "src/11anything/elevenlabs-ui/README.md"
+      ])
+    );
+
+    expect(
+      await readFile(path.join(cwd, "src/11anything/elevenlabs-ui/client.ts"), "utf8")
+    ).toContain("/api/elevenlabs/scribe-token");
+    expect(
+      await readFile(
+        path.join(cwd, "src/11anything/elevenlabs-ui/voice-button-starter.tsx"),
+        "utf8"
+      )
+    ).toContain('../../../components/ui/voice-button');
+    expect(
+      await readFile(path.join(cwd, "src/11anything/elevenlabs-ui/README.md"), "utf8")
+    ).toContain("Add matching backend endpoints");
+  });
+
+  it("writes starter files under src for Next.js src/app hosts", async () => {
+    const cwd = await createProject("components-next-src-app", {
+      "package.json": JSON.stringify(
+        {
+          name: "next-app",
+          dependencies: {
+            next: "15.0.0",
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/app/layout.tsx": `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html>
+      <body>{children}</body>
+    </html>
+  );
+}
+`,
+      "src/components/ui/voice-picker.tsx": `export const VoicePicker = () => null;
+`
+    });
+
+    const result = await installElevenLabsUiComponents(cwd, {
+      components: ["voice-picker"],
+      execute: async () => {}
+    });
+
+    expect(result.integrationFiles).toEqual(
+      expect.arrayContaining([
+        "src/11anything/elevenlabs-ui/voice-picker-starter.tsx",
+        "src/11anything/elevenlabs-ui/client.ts",
+        "src/11anything/elevenlabs-ui/README.md",
+        "src/app/api/elevenlabs/voices/route.ts"
+      ])
+    );
+
+    expect(
+      await readFile(
+        path.join(cwd, "src/11anything/elevenlabs-ui/voice-picker-starter.tsx"),
+        "utf8"
+      )
+    ).toContain('../../components/ui/voice-picker');
+  });
+
+  it("fails clearly when no supported ElevenLabs UI component directory can be detected", async () => {
+    const cwd = await createProject("components-missing-ui-root", {
+      "package.json": JSON.stringify(
+        {
+          name: "vite-app",
+          dependencies: {
+            react: "19.1.0",
+            "react-dom": "19.1.0"
+          },
+          devDependencies: {
+            vite: "6.0.0"
+          }
+        },
+        null,
+        2
+      ),
+      "src/main.tsx": `import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
+`
+    });
+
+    await expect(
+      installElevenLabsUiComponents(cwd, {
+        components: ["voice-button"],
+        execute: async () => {}
+      })
+    ).rejects.toThrow("component directory");
   });
 });

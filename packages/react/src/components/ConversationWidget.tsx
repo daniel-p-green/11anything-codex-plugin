@@ -84,13 +84,22 @@ export function ConversationWidget({
       {state.pendingConfirmation ? (
         <div className="anything-voice__callout">
           <span>Pending confirmation for {state.pendingConfirmation.actionId}</span>
-          <button
-            className="anything-voice__button"
-            onClick={() => void runtime.controller.confirmPendingAction()}
-            type="button"
-          >
-            Confirm
-          </button>
+          <div className="anything-voice__inline-actions">
+            <button
+              className="anything-voice__button"
+              onClick={() => void runtime.controller.confirmPendingAction()}
+              type="button"
+            >
+              Confirm
+            </button>
+            <button
+              className="anything-voice__ghost-button"
+              onClick={() => runtime.controller.cancelPendingAction()}
+              type="button"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -141,4 +150,3 @@ export function ConversationWidget({
     </section>
   );
 }
-

@@ -19,6 +19,10 @@ node plugins/11anything/scripts/scaffold-11anything.mjs components add all --cwd
 node plugins/11anything/scripts/scaffold-11anything.mjs components add orb --cwd /absolute/path/to/app --installer shadcn
 ```
 
+For supported hosts, the component install flow also scaffolds starter files in `11anything/elevenlabs-ui` or `src/11anything/elevenlabs-ui`. Next.js hosts additionally get route handlers for components that need server-backed tokens or voice data.
+
+The scaffold is fail-fast. If it cannot safely edit the expected host files, it exits with a targeted error instead of silently reporting success.
+
 ## Supported hosts
 
 - Next.js App Router
@@ -61,3 +65,4 @@ After scaffolding:
 1. Run the host app package manager install.
 2. Fill in `ELEVENLABS_AGENT_ID` for demos.
 3. Replace the sample local actions with app-specific commands.
+4. For `components add`, make sure the host app already has a supported component directory at `components/ui` or `src/components/ui`.

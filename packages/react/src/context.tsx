@@ -32,6 +32,7 @@ export interface VoiceProviderConfig extends ElevenLabsAdapterConfig {
   shortcut?: string;
   matchThreshold?: number;
   requestMicrophonePermission?: boolean;
+  signedUrlEndpoint?: string;
 }
 
 export interface VoiceProviderProps {
@@ -67,22 +68,117 @@ function getErrorMessage(error: unknown): string {
 }
 
 function formatShortcut(shortcut: string): string {
-  if (shortcut === "Mod+K") {
-    if (typeof navigator === "undefined") {
-      return "Mod+K";
-    }
-    return /Mac|iPhone|iPad/i.test(navigator.platform) ? "Cmd+K" : "Ctrl+K";
-  }
+  return shortcut
+    .split("+")
+    .map((part) => {
+      const normalized = normalizeShortcutToken(part);
 
-  return shortcut.replace("Meta", "Cmd").replace("Control", "Ctrl");
+      if (normalized === "mod") {
+        return isApplePlatform() ? "Cmd" : "Ctrl";
+      }
+      if (normalized === "meta") {
+        return "Cmd";
+      }
+      if (normalized === "control") {
+        return "Ctrl";
+      }
+      if (normalized === "alt") {
+        return "Alt";
+      }
+      if (normalized === "shift") {
+        return "Shift";
+      }
+      if (normalized === "escape") {
+        return "Esc";
+      }
+
+      return part.length === 1 ? part.toUpperCase() : part;
+    })
+    .join("+");
 }
 
-function isShortcutPressed(event: KeyboardEvent, shortcut: string): boolean {
-  if (shortcut !== "Mod+K") {
+function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") {
     return false;
   }
 
-  return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+  return /Mac|iPhone|iPad/i.test(navigator.platform);
+}
+
+function normalizeShortcutToken(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "cmd" || normalized === "command") {
+    return "meta";
+  }
+  if (normalized === "ctrl") {
+    return "control";
+  }
+  if (normalized === "option") {
+    return "alt";
+  }
+  if (normalized === "esc") {
+    return "escape";
+  }
+  if (normalized === "spacebar") {
+    return "space";
+  }
+  return normalized;
+}
+
+function normalizeEventKey(value: string): string {
+  if (value === " ") {
+    return "space";
+  }
+  return normalizeShortcutToken(value);
+}
+
+function isShortcutPressed(event: KeyboardEvent, shortcut: string): boolean {
+  const parts = shortcut
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length === 0) {
+    return false;
+  }
+
+  const modifiers = new Set(
+    parts.slice(0, -1).map((part) => normalizeShortcutToken(part))
+  );
+  const key = normalizeShortcutToken(parts.at(-1) ?? "");
+  const wantsMeta = modifiers.has("meta") || (modifiers.has("mod") && isApplePlatform());
+  const wantsControl =
+    modifiers.has("control") || (modifiers.has("mod") && !isApplePlatform());
+  const wantsAlt = modifiers.has("alt");
+  const wantsShift = modifiers.has("shift");
+
+  if (
+    event.metaKey !== wantsMeta ||
+    event.ctrlKey !== wantsControl ||
+    event.altKey !== wantsAlt ||
+    event.shiftKey !== wantsShift
+  ) {
+    return false;
+  }
+
+  return normalizeEventKey(event.key) === key;
+}
+
+async function fetchSignedUrl(endpoint: string): Promise<string> {
+  const response = await fetch(endpoint);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ElevenLabs signed URL from ${endpoint}.`);
+  }
+
+  const payload = (await response.json()) as Record<string, unknown>;
+  if (typeof payload.signedUrl === "string") {
+    return payload.signedUrl;
+  }
+  if (typeof payload.signed_url === "string") {
+    return payload.signed_url;
+  }
+
+  throw new Error("Signed URL response did not include signedUrl.");
 }
 
 function toVoiceMessage(message: unknown) {
@@ -276,9 +372,26 @@ function VoiceBridge({
     controller.setMuted(Boolean(conversation.isMuted));
   }, [controller, conversation.isMuted]);
 
+  const resolveSessionOptions = async (overrides?: any) => {
+    const sessionOptions = adapter.getSessionOptions(overrides);
+    if (sessionOptions.signedUrl || !config.signedUrlEndpoint) {
+      return sessionOptions;
+    }
+
+    return adapter.getSessionOptions({
+      ...(overrides ?? {}),
+      signedUrl: await fetchSignedUrl(config.signedUrlEndpoint)
+    });
+  };
+
   const startTextSession = async (): Promise<void> => {
     onTextOnlyChange(true);
-    await startConversation(adapter.getSessionOptions({ forceTextOnly: true }));
+    try {
+      await startConversation(await resolveSessionOptions({ forceTextOnly: true }));
+    } catch (error) {
+      controller.setError(getErrorMessage(error));
+      throw error;
+    }
   };
 
   const startVoiceSession = async (): Promise<void> => {
@@ -302,7 +415,12 @@ function VoiceBridge({
     }
 
     onTextOnlyChange(false);
-    await startConversation(adapter.getSessionOptions());
+    try {
+      await startConversation(await resolveSessionOptions());
+    } catch (error) {
+      controller.setError(getErrorMessage(error));
+      throw error;
+    }
   };
 
   const sendTextMessage = async (message: string): Promise<void> => {

@@ -6,7 +6,7 @@
   "scripts": {
     "build": "pnpm -r build",
     "test": "vitest run",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "tsc -p tsconfig.scripts.json --noEmit && pnpm -r typecheck"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
@@ -25,4 +25,3 @@
     "vitest": "^3.2.4"
   }
 }
-

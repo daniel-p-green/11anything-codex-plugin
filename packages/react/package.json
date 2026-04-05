@@ -4,16 +4,16 @@
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./dist/styles.css"
   },
-  "files": ["dist", "src"],
+  "files": ["dist"],
   "dependencies": {
     "@11anything/core": "workspace:*",
     "@elevenlabs/react": "^1.0.2"
@@ -23,7 +23,7 @@
     "react-dom": "^18.3.0 || ^19.0.0"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts --external react,react-dom,@11anything/core,@elevenlabs/react",
+    "build": "tsup src/index.ts --format esm,cjs --dts --external react,react-dom,@11anything/core,@elevenlabs/react && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('src/styles.css', 'dist/styles.css');\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

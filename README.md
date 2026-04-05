@@ -38,11 +38,19 @@ node plugins/11anything/scripts/scaffold-11anything.mjs components add all --cwd
 node plugins/11anything/scripts/scaffold-11anything.mjs components add orb --cwd /path/to/app --installer shadcn
 ```
 
+When the target app matches a supported host, `components add` now also scaffolds host-local starter files under `11anything/elevenlabs-ui` or `src/11anything/elevenlabs-ui`, plus Next.js API routes for components that need server-backed tokens or voice data.
+
 Supported hosts:
 
 - Next.js App Router
 - Vite React
 - Electron with a React renderer
+
+The scaffolder now fails fast when it cannot safely update the detected host files. Today that means:
+
+- Next.js hosts must expose a literal `{children}` placeholder in `app/layout.tsx` or `src/app/layout.tsx`.
+- Vite and Electron renderer hosts must mount a literal `<App />` in `src/main.tsx`.
+- Electron hosts must provide both `electron/main.ts` and `electron/preload.ts`.
 
 ## Packages
 
@@ -52,10 +60,10 @@ Supported hosts:
 
 ## Workspace
 
-- [packages/core](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/packages/core): core runtime and action execution model.
-- [packages/react](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/packages/react): React bindings and UI components.
-- [packages/electron](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/packages/electron): Electron integration helpers.
-- [plugins/11anything](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/plugins/11anything): Codex plugin manifest, skill, and scaffold script.
+- [packages/core](./packages/core): core runtime and action execution model.
+- [packages/react](./packages/react): React bindings and UI components.
+- [packages/electron](./packages/electron): Electron integration helpers.
+- [plugins/11anything](./plugins/11anything): Codex plugin manifest, skill, and scaffold script.
 
 ## Plugin
 
@@ -90,10 +98,22 @@ The component installer supports the full documented ElevenLabs UI catalog:
 - `voice-picker`
 - `waveform`
 
+For server-backed components:
+
+- `speech-input` scaffolds a starter plus a Scribe token helper. In Next.js hosts it also writes `app/api/elevenlabs/scribe-token/route.ts`.
+- `voice-picker` scaffolds a starter plus a voice-fetching helper. In Next.js hosts it also writes `app/api/elevenlabs/voices/route.ts`.
+
+For starter imports, the component installer currently supports these host-local UI roots:
+
+- `components/ui`
+- `src/components/ui`
+
+If neither directory exists, the installer stops and tells you which paths it expected instead of generating broken starter imports.
+
 ## Related Files
 
-- [plugins/11anything/.codex-plugin/plugin.json](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/plugins/11anything/.codex-plugin/plugin.json)
-- [plugins/11anything/skills/add-voice-control/SKILL.md](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/plugins/11anything/skills/add-voice-control/SKILL.md)
-- [plugins/11anything/scripts/scaffold-11anything.mjs](/Users/danielgreen/Documents/GitHub/descript-codex-plugin/plugins/11anything/scripts/scaffold-11anything.mjs)
+- [plugins/11anything/.codex-plugin/plugin.json](./plugins/11anything/.codex-plugin/plugin.json)
+- [plugins/11anything/skills/add-voice-control/SKILL.md](./plugins/11anything/skills/add-voice-control/SKILL.md)
+- [plugins/11anything/scripts/scaffold-11anything.mjs](./plugins/11anything/scripts/scaffold-11anything.mjs)
 
 **Starting a new project?** Start with `@11anything/react` for the runtime UI, then use the Codex plugin only when you want setup automation for an existing app.
