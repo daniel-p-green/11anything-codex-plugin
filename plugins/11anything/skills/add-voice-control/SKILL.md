@@ -1,6 +1,6 @@
 ---
 name: 11anything-add-voice-control
-description: Scaffold 11anything into a Next.js, Vite React, or Electron React app, or install official ElevenLabs UI components. Use when the user wants a voice command palette, a conversation widget, ElevenLabs-powered voice actions, or ElevenLabs UI components added to an app.
+description: Scaffold 11anything voice UI for supported React apps, or install official ElevenLabs UI components. Use when the user wants a voice command palette, a conversation widget, ElevenLabs-powered voice actions, or ElevenLabs UI components added to a supported host app.
 ---
 
 # 11anything Scaffold
@@ -19,9 +19,18 @@ node plugins/11anything/scripts/scaffold-11anything.mjs components add all --cwd
 node plugins/11anything/scripts/scaffold-11anything.mjs components add orb --cwd /absolute/path/to/app --installer shadcn
 ```
 
+Inspect a target app before writing files:
+
+```bash
+node plugins/11anything/scripts/scaffold-11anything.mjs doctor --cwd /absolute/path/to/app
+node plugins/11anything/scripts/scaffold-11anything.mjs doctor --cwd /absolute/path/to/app --json
+```
+
 For supported hosts, the component install flow also scaffolds starter files in `11anything/elevenlabs-ui` or `src/11anything/elevenlabs-ui`. Next.js hosts additionally get route handlers for components that need server-backed tokens or voice data.
 
-The scaffold is fail-fast. If it cannot safely edit the expected host files, it exits with a targeted error instead of silently reporting success.
+The scaffold fails fast with explicit diagnostics. If it cannot safely edit the expected host files, it exits with a targeted error instead of silently reporting success.
+
+This is voice UI for supported React apps, not a universal installer for every framework.
 
 ## Supported hosts
 

@@ -1,7 +1,7 @@
 {
   "name": "11anything",
   "version": "0.1.0",
-  "description": "Scaffold 11anything voice controls and install official ElevenLabs UI components into React apps.",
+  "description": "Scaffold 11anything voice UI into supported React apps and install official ElevenLabs UI components.",
   "author": {
     "name": "Daniel Green"
   },
@@ -10,8 +10,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "11anything",
-    "shortDescription": "Add voice control or ElevenLabs UI to a React or Electron app.",
-    "longDescription": "Scaffolds 11anything packages into Next.js, Vite React, and Electron React apps with provider wiring, local actions, ElevenLabs session setup, and install support for the official ElevenLabs UI component catalog.",
+    "shortDescription": "Add voice UI or ElevenLabs UI to supported React apps.",
+    "longDescription": "Scaffolds 11anything packages into supported React apps: Next App Router, Vite React, and Electron React. Includes provider wiring, local actions, ElevenLabs session setup, and install support for the official ElevenLabs UI component catalog.",
     "developerName": "Daniel Green",
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Write"],
