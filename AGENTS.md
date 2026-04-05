@@ -2,7 +2,7 @@
 
 ## Project Snapshot
 
-- Repository: `descript-codex-plugin`
+- Repository: `11anything-codex-plugin`
 - Stack: TypeScript pnpm workspace with React 19 packages, Vitest, ElevenLabs React SDK integration, Electron helpers, and a Codex plugin scaffold
 
 ## Local Constraints

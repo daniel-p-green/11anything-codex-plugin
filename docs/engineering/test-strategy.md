@@ -1,7 +1,7 @@
 # Test Strategy: 11anything
 
 Date: 2026-04-03
-Repository: descript-codex-plugin
+Repository: 11anything-codex-plugin
 Working stack: TypeScript monorepo, pnpm workspace, React 19, Vitest, ElevenLabs React SDK, Electron helpers, Codex plugin scaffolding
 
 ## Quality Gates
@@ -51,4 +51,3 @@ Working stack: TypeScript monorepo, pnpm workspace, React 19, Vitest, ElevenLabs
 - [x] Regression tests pass
 - [x] No flaky tests introduced in the current local suite
 - [x] Risk summary written in project documentation
-

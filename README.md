@@ -1,6 +1,6 @@
 # 11anything
 
-`11anything` is a package-first way to add a cmd-K-style voice command palette and conversation widget to React web and Electron apps. It includes a Codex plugin that scaffolds the integration into supported host apps and can install the official ElevenLabs UI component catalog into those apps.
+`11anything` is a package-first way to add voice UI for supported React apps. It includes a Codex plugin that scaffolds the integration into verified host apps and can install the official ElevenLabs UI component catalog into those apps.
 
 ## Current Fit
 
@@ -38,15 +38,18 @@ node plugins/11anything/scripts/scaffold-11anything.mjs components add all --cwd
 node plugins/11anything/scripts/scaffold-11anything.mjs components add orb --cwd /path/to/app --installer shadcn
 ```
 
+Inspect whether a target app is installable before writing files:
+
+```bash
+node plugins/11anything/scripts/scaffold-11anything.mjs doctor --cwd /path/to/app
+node plugins/11anything/scripts/scaffold-11anything.mjs doctor --cwd /path/to/app --json
+```
+
 When the target app matches a supported host, `components add` now also scaffolds host-local starter files under `11anything/elevenlabs-ui` or `src/11anything/elevenlabs-ui`, plus Next.js API routes for components that need server-backed tokens or voice data.
 
-Supported hosts:
+supported hosts: Next App Router, Vite React, Electron React
 
-- Next.js App Router
-- Vite React
-- Electron with a React renderer
-
-The scaffolder now fails fast when it cannot safely update the detected host files. Today that means:
+The scaffolder now fails fast with explicit diagnostics when it cannot safely update the detected host files. Today that means:
 
 - Next.js hosts must expose a literal `{children}` placeholder in `app/layout.tsx` or `src/app/layout.tsx`.
 - Vite and Electron renderer hosts must mount a literal `<App />` in `src/main.tsx`.
@@ -100,8 +103,8 @@ The component installer supports the full documented ElevenLabs UI catalog:
 
 For server-backed components:
 
-- `speech-input` scaffolds a starter plus a Scribe token helper. In Next.js hosts it also writes `app/api/elevenlabs/scribe-token/route.ts`.
-- `voice-picker` scaffolds a starter plus a voice-fetching helper. In Next.js hosts it also writes `app/api/elevenlabs/voices/route.ts`.
+- `speech-input` scaffolds a starter plus a Scribe token helper. In Next.js hosts it also writes `app/api/elevenlabs/scribe-token/route.ts` or `src/app/api/elevenlabs/scribe-token/route.ts`.
+- `voice-picker` scaffolds a starter plus a voice-fetching helper. In Next.js hosts it also writes `app/api/elevenlabs/voices/route.ts` or `src/app/api/elevenlabs/voices/route.ts`.
 
 For starter imports, the component installer currently supports these host-local UI roots:
 

@@ -1,7 +1,7 @@
 # PRD: 11anything
 
 Date: 2026-04-03
-Repository: descript-codex-plugin
+Repository: 11anything-codex-plugin
 Working stack: TypeScript monorepo, pnpm workspace, React 19, Vitest, ElevenLabs React SDK, Electron helpers, Codex plugin scaffolding
 
 ## Problem Statement
@@ -67,4 +67,3 @@ Teams that want voice control in React or Electron apps typically need to piece 
 | ElevenLabs SDK API drift | Medium | keep the runtime adapter thin and cover the React bridge with focused tests |
 | Scaffold writes do not match real host app structure | High | keep detection narrow, fail early, and add fixture-based tests per supported host |
 | Default UI becomes too opinionated for adopters | Medium | keep packaged styling replaceable and core APIs headless-first |
-

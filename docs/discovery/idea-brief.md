@@ -1,7 +1,7 @@
 # Idea Brief: 11anything
 
 Date: 2026-04-03
-Repository: descript-codex-plugin
+Repository: 11anything-codex-plugin
 Working stack: TypeScript monorepo, pnpm workspace, React 19, Vitest, ElevenLabs React SDK, Electron helpers, Codex plugin scaffolding
 
 ## 1) Problem
@@ -10,7 +10,7 @@ Adding voice control to an existing app is still fragmented work. Teams need a r
 
 ## 2) Target User
 
-Primary user: an engineer integrating voice control into a React web app or an Electron app.
+Primary user: an engineer integrating voice control into a supported React app host.
 
 Out of scope: non-React frameworks, native mobile apps, and teams looking for a hosted backend or a full agent platform.
 
@@ -26,7 +26,7 @@ If this works, a host app can adopt a command-palette-style voice interface and 
 
 ## 5) Constraints
 
-- Technical: v1 supports React web and Electron only.
+- Technical: v1 supports Next.js App Router, Vite React, and Electron React only.
 - Timeline: current repo is early-stage and optimized for a strong foundation rather than broad framework coverage.
 - Compliance / policy: API keys must stay server-side in production, and the Next.js scaffold must model signed URL retrieval instead of client-side secrets.
 
@@ -44,4 +44,3 @@ If this works, a host app can adopt a command-palette-style voice interface and 
 
 - How opinionated should the packaged UI become versus staying as a thin, replaceable default shell?
 - Should the scaffold eventually support monorepo hosts with package manager and app-path discovery beyond a single `--cwd` target?
-

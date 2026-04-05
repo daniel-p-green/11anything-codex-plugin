@@ -1,7 +1,7 @@
 # Use Cases: 11anything
 
 Date: 2026-04-03
-Repository: descript-codex-plugin
+Repository: 11anything-codex-plugin
 
 ## Primary Use Cases
 
@@ -14,7 +14,7 @@ Repository: descript-codex-plugin
 1. The script detects `next` in dependencies.
 2. The script adds `@11anything/core` and `@11anything/react`.
 3. The script writes config, actions, mount, provider, and a signed URL route template.
-4. The script updates `layout.tsx` to wrap app content with the voice provider and mount point.
+4. The script updates `layout.tsx` to wrap app content with the voice provider while the generated provider mounts the default voice UI.
 - Expected result: the app has a working default integration path and env placeholders.
 
 ### UC-2: Execute a local action from the voice palette
@@ -56,4 +56,3 @@ Repository: descript-codex-plugin
 - Failure mode: Next.js signed URL route lacks required env vars
 - Detection: route handler checks for `ELEVENLABS_AGENT_ID` and `ELEVENLABS_API_KEY`
 - Recovery path: route returns a 500 JSON error and the host app supplies the missing values
-

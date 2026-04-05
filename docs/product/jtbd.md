@@ -1,11 +1,11 @@
 # JTBD: 11anything
 
 Date: 2026-04-03
-Repository: descript-codex-plugin
+Repository: 11anything-codex-plugin
 
 ## Core Job Statement
 
-When I am adding voice control to an existing React or Electron app, I want a small runtime plus setup automation, so I can ship a working voice command surface without designing the whole integration stack myself.
+When I am adding voice control to a supported React app host, I want a small runtime plus setup automation, so I can ship a working voice command surface without designing the whole integration stack myself.
 
 ## Primary Jobs
 
@@ -52,4 +52,3 @@ When I am adding voice control to an existing React or Electron app, I want a sm
 
 - User quote / ticket: not available yet; this doc is inferred from the current project direction.
 - Interview / note: derived from the implemented package and scaffold structure in this repository.
-
